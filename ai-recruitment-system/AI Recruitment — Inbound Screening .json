@@ -1,0 +1,504 @@
+{
+  "name": "AI Recruitment — Inbound Screening",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-apply-v3",
+        "options": {}
+      },
+      "id": "0dc7c9e4-31e6-482f-bcbf-fd45c37924e8",
+      "name": "Webhook — Inbound Application",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1424,
+        96
+      ],
+      "webhookId": "606a3228-47de-4328-8c45-f4c96657f0f1",
+      "notes": "Connect your Google Form / Typeform to POST here. Fields: name, email, linkedin_url, resume_text, role_applied"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "i1",
+              "name": "name",
+              "value": "={{ $json.body.name || $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "i2",
+              "name": "email",
+              "value": "={{ $json.body.email || $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "i3",
+              "name": "linkedin_url",
+              "value": "={{ $json.body.linkedin_url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "i4",
+              "name": "resume_text",
+              "value": "={{ $json.body.resume_text || $json.resume_text || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "i5",
+              "name": "role_applied",
+              "value": "={{ $json.body.role_applied || 'General Application' }}",
+              "type": "string"
+            },
+            {
+              "id": "i6",
+              "name": "source",
+              "value": "inbound",
+              "type": "string"
+            },
+            {
+              "id": "i7",
+              "name": "applied_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cae07d9f-cdc1-4dea-a6ce-372a3255ebd7",
+      "name": "Set — Normalise Inbound App",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1200,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a recruitment AI. Score this inbound applicant for the role: {{ $json.role_applied }}\n\nResume/Profile:\n{{ $json.resume_text }}\n\nLinkedIn: {{ $json.linkedin_url }}\n\nReturn ONLY JSON:\n{\n  \"fit_score\": <0-100>,\n  \"summary\": \"<2 sentence summary>\",\n  \"strengths\": [\"...\"],\n  \"gaps\": [\"...\"],\n  \"fraud_flags\": [\"<any inconsistencies or AI-generated red flags>\"],\n  \"recommendation\": \"shortlist\" | \"reject\" | \"review\"\n}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "454cb6ca-6213-4306-a0f9-23a76af56c20",
+      "name": "OpenAI — Screen Inbound Resume",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        -976,
+        96
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "var raw = $input.first().json;\nvar prev = $('Set — Normalise Inbound App').first().json;\n\n// Same fix as Module 3 — new OpenAI node returns via message.content\nvar content = raw.message.content;\n\nvar scored;\nif (typeof content === 'string') {\n  var clean = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  try {\n    scored = JSON.parse(clean);\n  } catch(e) {\n    scored = {\n      fit_score: 0,\n      summary: 'Parse error',\n      recommendation: 'review',\n      fraud_flags: [],\n      strengths: [],\n      gaps: []\n    };\n  }\n} else {\n  scored = content;\n}\n\nreturn [{ json: { ...prev, ...scored } }];"
+      },
+      "id": "c8807c5b-7215-4b30-b787-6e14aae74134",
+      "name": "Code — Parse Inbound Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.fit_score }}",
+              "rightValue": 50,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e3298fd9-a74e-4de8-a217-b6ad741320b2",
+      "name": "IF — Inbound Passes Score ≥50",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -528,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblTMDvbjANL7CroV",
+          "mode": "list",
+          "cachedResultName": "Inbound Applications",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tblTMDvbjANL7CroV"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Summary": "={{ $json.summary }}",
+            "Fraud Flags": "={{ Array.isArray($json.fraud_flags) ? $json.fraud_flags.join(', ') : ($json.fraud_flags || '') }}",
+            "Source": "Inbound",
+            "Score": "={{ $json.fit_score }}",
+            "Email Quality Score": "={{ $json.email_quality_score }}",
+            "Role Applied": "={{ $json.role_applied }}",
+            "Recommendation": "={{ $json.recommendation }}",
+            "Applied At": "={{ $json.applied_at }}",
+            "Email Verified": "={{ $json.email_verified }}",
+            "Email Risk": "={{ $json.email_risk }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Role Applied",
+              "displayName": "Role Applied",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recommendation",
+              "displayName": "Recommendation",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fraud Flags",
+              "displayName": "Fraud Flags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Applied At",
+              "displayName": "Applied At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Verified",
+              "displayName": "Email Verified",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Risk",
+              "displayName": "Email Risk",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Quality Score",
+              "displayName": "Email Quality Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "c58d1c22-cc22-4492-849f-7b98eef66ea2",
+      "name": "Airtable — Log Inbound Candidate",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        160,
+        32
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "=={{ $json.email }}",
+        "subject": "=Your Application — {{ $json.role_applied }}",
+        "message": "=<p>Hi {{ $json.name }},</p>\n\n<p>Thank you for taking the time to apply. After careful review, we'll be moving forward with other candidates at this time.</p>\n\n<p>We'll keep your profile on file for future opportunities that may be a better fit.</p>\n\n<p>Best wishes,<br/>\nThe Recruitment Team</p>",
+        "options": {}
+      },
+      "id": "763e7023-8bba-4b35-843c-77928a051e44",
+      "name": "Gmail — Auto-Reject Low Fit",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -304,
+        208
+      ],
+      "webhookId": "0ac35b58-c7fb-467a-94f1-6cdab876aab6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Gy9thWj3W4pGt6vJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://emailreputation.abstractapi.com/v1/?api_key=9974b4ad9d034b49a7327ced4737f136&email={{ encodeURIComponent($json.email) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e6474f33-0df1-4981-9190-8ce5781aecc6",
+      "name": "HTTP — Clearbit Email Verify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -304,
+        32
+      ],
+      "notes": "Clearbit enrichment. Attach to inbound app pipeline after score filter."
+    },
+    {
+      "parameters": {
+        "jsCode": "var raw = $input.first().json;\nvar prev = $('Code — Parse Inbound Score').first().json;\n\n// Abstract API returns a flat response like:\n// { email, deliverability, quality_score, is_valid_format, is_disposable,\n//   is_role_email, is_catchall, is_mx_found, is_smtp_valid, risk }\n\nvar verified = raw.is_smtp_valid === true && raw.is_disposable === false;\n\nreturn [{\n  json: {\n    ...prev,\n    email_verified: verified,\n    email_quality_score: raw.quality_score || 0,\n    email_disposable: raw.is_disposable || false,\n    email_deliverable: raw.deliverability || 'unknown',\n    email_risk: raw.risk || 'unknown',\n    email_breaches: 0  // Abstract API doesn't return breach data\n  }\n}];"
+      },
+      "id": "e25b237a-0233-436b-b2a3-cc420af52fdb",
+      "name": "Code — Parse Clearbit Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        32
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook — Inbound Application": {
+      "main": [
+        [
+          {
+            "node": "Set — Normalise Inbound App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set — Normalise Inbound App": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — Screen Inbound Resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — Screen Inbound Resume": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse Inbound Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse Inbound Score": {
+      "main": [
+        [
+          {
+            "node": "IF — Inbound Passes Score ≥50",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Inbound Passes Score ≥50": {
+      "main": [
+        [
+          {
+            "node": "HTTP — Clearbit Email Verify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail — Auto-Reject Low Fit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP — Clearbit Email Verify": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse Clearbit Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse Clearbit Result": {
+      "main": [
+        [
+          {
+            "node": "Airtable — Log Inbound Candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "61a8d47d-cf58-4d74-a6b0-ee411d5a76b7",
+  "meta": {
+    "instanceId": "2ea47243590a88a6a8a6aef92da5894045cc68fdb4d9f5707a0c4d1a4c77c398"
+  },
+  "id": "MNfHypVML3JeCqPUT_Q57",
+  "tags": []
+}

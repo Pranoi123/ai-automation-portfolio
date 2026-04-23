@@ -1,0 +1,545 @@
+{
+  "name": "AI Recruitment — Outreach Sequences",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "Approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c9e79b13-2243-4ab9-a93e-2de0900014b2",
+      "name": "IF — Status is Approved1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        432,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a recruitment specialist at AMAI Agency — a custom AI automation agency that helps growing businesses scale smarter.\n\nWrite a short, friendly outreach email (max 130 words) to {{ $json.Name }} for the role: {{ $json['Job Title'] }}.\n\nTheir profile summary: {{ $json.Summary }}\nTheir current role/headline: {{ $json.Headline }}\n\nTone guidelines:\n- Warm, conversational, human-first — never stiff or corporate\n- Open with a genuine personalised observation about their background\n- Focus on what's in it for them, not us\n- Short sentences, energetic but not salesy\n- No buzzwords like \"synergy\" or \"leverage\"\n\nEnd every email with exactly this sign-off (do not change it):\n---\nBest,\nPranav\nFounder, AMAI Agency\npranavtbuild@gmail.com | calendly.com/pranavtbuild\nCustom AI that automates your marketing and scales your revenue.\n---\n\nReturn ONLY JSON: { \"subject\": \"...\", \"body\": \"...\" }\n- Subject: personalised, curiosity-driven, max 8 words, no exclamation marks\n- Body: plain text, no markdown, sign-off included"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "ef860a4d-82f6-4f4a-8b8e-fc2b58b61838",
+      "name": "OpenAI — Write Personalised Outreach1",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        656,
+        96
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "var raw = $input.first().json;\nvar prev = $('IF — Status is Approved1').first().json;\n\n// New OpenAI node returns content directly as an object\nvar content = raw.message.content;\n\nvar parsed;\nif (typeof content === 'string') {\n  var clean = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  try {\n    parsed = JSON.parse(clean);\n  } catch(e) {\n    parsed = {\n      subject: 'Exciting opportunity for you',\n      body: 'Hi, we think you would be a great fit for a role we are filling. Would love to connect!'\n    };\n  }\n} else {\n  // Already a parsed object\n  parsed = content;\n}\n\nreturn [{\n  json: {\n    id: prev.id,\n    ...prev.fields,\n    subject: parsed.subject,\n    body: parsed.body\n  }\n}];"
+      },
+      "id": "5408ce03-010b-447f-9c11-1ce267749f2a",
+      "name": "Code — Parse Outreach Email1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "pranavtbuild@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}\n\nInterested? Book a quick call here: https://calendly.com/pranavtbuild/30min",
+        "options": {}
+      },
+      "id": "4158a481-409a-4cb6-bde3-3aa893d1a300",
+      "name": "Gmail — Send Outreach Email1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1104,
+        96
+      ],
+      "webhookId": "a768d111-950e-4c64-8377-7d7337e31021",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Gy9thWj3W4pGt6vJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblU7DHzlkbBhx7YK",
+          "mode": "list",
+          "cachedResultName": "Candidates",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tblU7DHzlkbBhx7YK"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Code — Parse Outreach Email1').first().json.id }}",
+            "Outreach Sent": "={{ $now.toISO() }}",
+            "Outreach Status": "Sent — Awaiting Reply",
+            "Outreach Subject": "={{ $('Code — Parse Outreach Email1').first().json.subject }}",
+            "Score": 0,
+            "Connections": 0
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "GitHub URL",
+              "displayName": "GitHub URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Headline",
+              "displayName": "Headline",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Connections",
+              "displayName": "Connections",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fit Reason",
+              "displayName": "Fit Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fraud Flags",
+              "displayName": "Fraud Flags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Profile Photo",
+              "displayName": "Profile Photo",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Sent",
+              "displayName": "Outreach Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Status",
+              "displayName": "Outreach Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Subject",
+              "displayName": "Outreach Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Approved",
+                  "value": "Approved"
+                },
+                {
+                  "name": "Rejected",
+                  "value": "Rejected"
+                },
+                {
+                  "name": "Pending",
+                  "value": "Pending"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "be0e7025-358d-448c-98d9-bac4e6a101ed",
+      "name": "Airtable — Log Outreach Sent1",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1328,
+        96
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 📧 MODULE: Outreach Sequences\n**Covers Point 5 & 9**\n\nTriggers when Airtable 'Status' = 'Approved'\n→ GPT writes personalised email → Gmail sends → Calendly link appended\n→ Airtable updated with outreach timestamp\n\n⚙️ Replace `YOUR_CALENDLY_LINK` with your real booking link.",
+        "width": 1300,
+        "color": 5
+      },
+      "id": "41fb124a-fb65-4ed0-be63-60fdbbc2d1ac",
+      "name": "Note — Outreach Module1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -528,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        96
+      ],
+      "id": "0608586b-8e1c-4eed-925c-ae6e781069dd",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblU7DHzlkbBhx7YK",
+          "mode": "list",
+          "cachedResultName": "Candidates",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tblU7DHzlkbBhx7YK"
+        },
+        "filterByFormula": "AND({Status} = 'Approved', {Outreach Status} = '')",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        96
+      ],
+      "id": "b904fdfa-5e41-4ee6-b622-87a6ae69f502",
+      "name": "Search records",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "IF — Status is Approved1": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — Write Personalised Outreach1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — Write Personalised Outreach1": {
+      "main": [
+        [
+          {
+            "node": "Code — Parse Outreach Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Parse Outreach Email1": {
+      "main": [
+        [
+          {
+            "node": "Gmail — Send Outreach Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail — Send Outreach Email1": {
+      "main": [
+        [
+          {
+            "node": "Airtable — Log Outreach Sent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "IF — Status is Approved1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "402af139-914f-4a1e-b2d0-4ee6bfe4ff68",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2ea47243590a88a6a8a6aef92da5894045cc68fdb4d9f5707a0c4d1a4c77c398"
+  },
+  "id": "NaI_qZQF8LQTJmXGTL2m4",
+  "tags": []
+}

@@ -1,0 +1,1847 @@
+{
+  "name": "AI Recruitment MVP — Full Pipeline v2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "recruit-intake-v2",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9dcd315b-b0ba-4b36-8d38-49a4f5cd42a8",
+      "name": "Webhook — Job Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        96,
+        -688
+      ],
+      "webhookId": "recruit-intake-001",
+      "notes": "Send POST with: { job_description, job_title, location, budget_min, budget_max }"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "job_description",
+              "value": "={{ $json.body.job_description || $json.job_description }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "job_title",
+              "value": "={{ $json.body.job_title || $json.job_title || 'Untitled Role' }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "location",
+              "value": "={{ $json.body.location || $json.location || 'Remote' }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "budget_min",
+              "value": "={{ $json.body.budget_min || $json.budget_min || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "a5",
+              "name": "budget_max",
+              "value": "={{ $json.body.budget_max || $json.budget_max || 999999 }}",
+              "type": "number"
+            },
+            {
+              "id": "a6",
+              "name": "intake_timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0290760c-403c-4013-88a3-db1443c99d00",
+      "name": "Set — Clean Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        320,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "var raw = $input.first().json;\n\n// Native OpenAI node returns output[0].content[0].text\nvar text = raw.output[0].content[0].text;\n\n// Strip markdown backticks if present\nvar clean = text.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\nvar parsed;\ntry {\n  parsed = JSON.parse(clean);\n} catch(e) {\n  throw new Error('OpenAI did not return valid JSON: ' + clean);\n}\n\nvar prev = $('Set \\u2014 Clean Input').first().json;\n\nreturn [{\n  json: {\n    job_title: prev.job_title || parsed.job_title || '',\n    job_description: prev.job_description || '',\n    location: prev.location || parsed.location || '',\n    budget_min: prev.budget_min || '',\n    budget_max: prev.budget_max || '',\n    intake_timestamp: prev.intake_timestamp || '',\n    skills: parsed.skills || [],\n    seniority: parsed.seniority || prev.seniority || 'mid',\n    must_have: parsed.must_have || parsed.must_have_keywords || prev.must_have || [],\n    nice_to_have: parsed.nice_to_have || parsed.nice_to_have_keywords || prev.nice_to_have || [],\n    role_summary: parsed.role_summary || '',\n    search_query_linkedin: parsed.search_query_linkedin || '',\n    search_query_github: parsed.search_query_github || '',\n    parsed_budget_min: parsed.budget_min || prev.budget_min || '',\n    parsed_budget_max: parsed.budget_max || prev.budget_max || ''\n  }\n}];"
+      },
+      "id": "1615e5b2-9467-4085-a5bd-33b8f6c74033",
+      "name": "Code — Extract Parsed JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Duplicate the job data so both branches get the same context\nconst item = $input.first().json;\nreturn [\n  { json: { ...item, _source_branch: 'linkedin' } },\n  { json: { ...item, _source_branch: 'github' } }\n];\n"
+      },
+      "id": "983ff026-bac7-4ff5-86ab-177742f07e34",
+      "name": "Code — Prepare Branch Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json._source_branch }}",
+              "rightValue": "linkedin",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "077cfc56-b7c5-418e-b071-bd0ff85ad661",
+      "name": "Switch — LinkedIn or GitHub",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1296,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst jobData = $('Code — Extract Parsed JSON').first().json;\n\nreturn items.map(item => {\n  const p = item.json;\n\n  // Name\n  const firstName = p.firstName || '';\n  const lastName = p.lastName || '';\n  const fullName = `${firstName} ${lastName}`.trim();\n\n  // Location (nested object)\n  const location = p.location?.linkedinText || p.location?.parsed?.text || '';\n  const city = p.location?.parsed?.city || '';\n  const country = p.location?.parsed?.country || '';\n\n  // Current position (array)\n  const currentPos = Array.isArray(p.currentPosition) && p.currentPosition.length > 0\n    ? p.currentPosition[0] : {};\n\n  // Experience — extract skills from all roles\n  const expArray = Array.isArray(p.experience) ? p.experience : [];\n  const allExpSkills = expArray.flatMap(e => e.skills || []);\n  const latestRole = expArray[0] || {};\n\n  // Skills list\n  const skillNames = (p.skills || []).map(s => s.name).slice(0, 15);\n\n  // Certifications\n  const certNames = (p.certifications || []).map(c => c.title).slice(0, 5);\n\n  // Websites (GitHub etc)\n  const websites = p.websites || [];\n  const githubUrl = websites.find(w => w.includes('github')) || '';\n\n  // Fraud signals\n  const fraudFlags = [];\n  if (!p.profilePicture) fraudFlags.push('no_profile_photo');\n  if (!p.about) fraudFlags.push('no_about_section');\n  if ((p.connectionsCount || 0) < 50) fraudFlags.push('very_low_connections');\n  if (expArray.length === 0) fraudFlags.push('no_experience');\n\n  // Rich profile summary for OpenAI scoring\n  const profileSummary = [\n    `Name: ${fullName}`,\n    `Headline: ${p.headline || ''}`,\n    `Location: ${location}`,\n    `Current Role: ${latestRole.position || ''} at ${latestRole.companyName || ''}`,\n    `Current Company (from position array): ${currentPos.companyName || ''}`,\n    `Experience count: ${expArray.length} roles`,\n    `Total connections: ${p.connectionsCount || 0}`,\n    `Followers: ${p.followerCount || 0}`,\n    `Skills: ${skillNames.join(', ')}`,\n    `Certifications: ${certNames.join(', ')}`,\n    `About: ${(p.about || '').slice(0, 300)}`,\n    `GitHub: ${githubUrl}`,\n    `Open to work: ${p.openToWork ? 'YES' : 'no'}`,\n    `Verified: ${p.verified ? 'yes' : 'no'}`\n  ].filter(Boolean).join(' | ');\n\n  return {\n    json: {\n      source: 'linkedin',\n      linkedin_id: p.id || '',\n      public_identifier: p.publicIdentifier || '',\n      full_name: fullName,\n      first_name: firstName,\n      last_name: lastName,\n      linkedin_url: p.linkedinUrl || '',\n      github_url: githubUrl,\n      email: p.email || '',\n      headline: p.headline || '',\n      location: location,\n      city: city,\n      country: country,\n      about: (p.about || '').slice(0, 400),\n      current_title: latestRole.position || '',\n      current_company: latestRole.companyName || currentPos.companyName || '',\n      experience_count: expArray.length,\n      connections: p.connectionsCount || 0,\n      followers: p.followerCount || 0,\n      open_to_work: p.openToWork || false,\n      verified: p.verified || false,\n      skills: skillNames.join(', '),\n      certifications: certNames.join(', '),\n      profile_photo: p.photo || '',\n      profile_summary: profileSummary,\n      fraud_flags_pre: fraudFlags,\n      // Job context\n      job_title: jobData.job_title,\n      must_have: jobData.must_have,\n      role_summary: jobData.role_summary,\n      _dedup_key: (p.linkedinUrl || p.publicIdentifier || fullName).toLowerCase().trim()\n    }\n  };\n});"
+      },
+      "id": "ae1b14ec-1a30-445f-a946-5782456a3a60",
+      "name": "Code — Normalise LinkedIn Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1728,
+        -784
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/users",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.search_query_github || ($json.must_have?.join(' ') || $json.job_title) + ' location:' + $json.location.split(',')[0] + ' type:user' }}"
+            },
+            {
+              "name": "per_page",
+              "value": "30"
+            },
+            {
+              "name": "sort",
+              "value": "repositories"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_GITHUB_TOKEN"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8dd4afd4-dd04-47b2-a2a0-e8917e3c3bca",
+      "name": "GitHub — Search Users",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        -544
+      ],
+      "notes": "Replace YOUR_GITHUB_TOKEN. Free tier: 30 req/min authenticated."
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst jobData = $('Code — Extract Parsed JSON').first().json;\n\nreturn items.map(item => {\n  const u = item.json;\n  return {\n    json: {\n      source: 'github',\n      full_name: u.name || u.login || '',\n      linkedin_url: '',\n      github_url: u.html_url || '',\n      email: u.email || '',\n      headline: u.bio || `GitHub user — ${u.login}`,\n      location: u.location || '',\n      experience_years: null,\n      skills_raw: u.bio || '',\n      profile_summary: `${u.name || u.login} — ${u.bio || 'No bio'} — Repos: ${u.public_repos || 0} — Followers: ${u.followers || 0} — Hireable: ${u.hireable}`,\n      profile_photo: u.avatar_url || '',\n      connections: u.followers || 0,\n      company: u.company || '',\n      job_title: jobData.job_title,\n      must_have: jobData.must_have,\n      role_summary: jobData.role_summary,\n      _dedup_key: (u.html_url || u.login || '').toLowerCase().trim()\n    }\n  };\n});"
+      },
+      "id": "834f6896-7e47-40fb-825f-7a93293d9af8",
+      "name": "Code — Normalise GitHub Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2048,
+        -544
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c8930f20-22ae-4f3a-9896-3ffc6b4db89a",
+      "name": "Merge — Combine All Candidates",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2368,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\n// Helper: title case a name\nfunction toTitleCase(str) {\n  if (!str) return '';\n  return str.replace(/\\w\\S*/g, function(txt) {\n    return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();\n  });\n}\n\n// Helper: low quality check\nfunction isLowQuality(c) {\n  const noLocation = !c.location || c.location.trim() === '';\n  const noBio = !c.profile_summary || c.profile_summary.length < 30;\n  const noName = !c.full_name || c.full_name.trim() === '';\n  return noName || (noLocation && noBio);\n}\n\n// Deduplicate by _dedup_key\nconst seen = new Set();\nconst deduped = [];\n\nfor (const item of items) {\n  const c = item.json;\n  const key = (c._dedup_key || '').toLowerCase().trim();\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n\n  // Normalize name\n  const cleanName = toTitleCase(c.full_name || '');\n\n  // Prefer LinkedIn URL > GitHub URL as primary profile\n  const profileUrl = c.linkedin_url && c.linkedin_url !== ''\n    ? c.linkedin_url\n    : (c.github_url || '');\n\n  // Low quality flag\n  const lowQuality = isLowQuality(c);\n\n  deduped.push({\n    json: {\n      ...c,\n      full_name: cleanName,\n      profile_url: profileUrl,\n      low_quality: lowQuality,\n      linkedin_url: c.linkedin_url || '',\n      github_url: c.github_url || '',\n      location: c.location || 'Unknown',\n      headline: c.headline || 'No headline',\n      company: c.company || '',\n      email: c.email || ''\n    }\n  });\n}\n\n// Sort: good quality first\ndeduped.sort(function(a, b) {\n  return Number(a.json.low_quality) - Number(b.json.low_quality);\n});\n\nreturn deduped;"
+      },
+      "id": "980db0c0-f065-4fd7-9c31-8383cc86b161",
+      "name": "Code — Deduplicate Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 2,
+        "options": {}
+      },
+      "id": "f01ec29f-0da1-4032-b302-133e4dba32c8",
+      "name": "Split In Batches — Scoring Loop",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2800,
+        -672
+      ],
+      "notes": "Batch size 3 prevents OpenAI rate limit issues. Increase if on higher tier."
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst candidateItems = $('Code in JavaScript').all();\n\nreturn items.map((item, i) => {\n  const response = item.json;\n  const candidate = candidateItems[i]?.json || {};\n  \n  const text = response.output?.[0]?.content?.[0]?.text || '';\n  const clean = text.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  \n  let scored;\n  try {\n    scored = JSON.parse(clean);\n  } catch(e) {\n    scored = { score: 0, summary: 'Parse error', fraud_flags: [], fit_reason: '' };\n  }\n\n  return {\n    json: {\n      ...candidate,\n      score: scored.score || 0,\n      summary: scored.summary || '',\n      fit_reason: scored.fit_reason || '',\n      fraud_flags: scored.fraud_flags || [],\n      has_fraud_flag: (scored.fraud_flags || []).length > 0\n    }\n  };\n});"
+      },
+      "id": "070abc55-c645-4698-864d-98d0909ed84a",
+      "name": "Code — Attach Score to Candidate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3504,
+        -416
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "8fe28229-f8ec-4718-93da-07e8bac74d23",
+      "name": "Aggregate — Collect Passing Candidates",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\n// Items come from Aggregate as array — handle both structures\nconst allCandidates = [];\n\nfor (const item of items) {\n  const d = item.json;\n  // Aggregate wraps items in a 'data' array\n  if (Array.isArray(d.data)) {\n    for (const c of d.data) {\n      allCandidates.push(c);\n    }\n  } else {\n    allCandidates.push(d);\n  }\n}\n\n// Filter score >= 50, sort descending, take top 20\nconst sorted = allCandidates\n  .filter(c => (c.score || 0) >= 50)\n  .sort((a, b) => (b.score || 0) - (a.score || 0))\n  .slice(0, 20);\n\nconsole.log('Total candidates received: ' + allCandidates.length);\nconsole.log('Candidates passing score >= 50: ' + sorted.length);\n\nif (sorted.length === 0) {\n  // Return at least one item so workflow doesn't stop\n  return [{ json: { error: 'No candidates passed the score threshold', total_reviewed: allCandidates.length } }];\n}\n\nreturn sorted.map((c, i) => ({ json: { ...c, rank: i + 1 } }));"
+      },
+      "id": "df105f3a-9668-4263-ba86-18f839ca9b28",
+      "name": "Code — Sort & Limit Top 20",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3296,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblU7DHzlkbBhx7YK",
+          "mode": "list",
+          "cachedResultName": "Candidates",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tblU7DHzlkbBhx7YK"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Score": "={{ $json.score }}",
+            "Name": "={{ $json.full_name }}",
+            "LinkedIn URL": "={{ $json.linkedin_url || 'N/A' }}",
+            "GitHub URL": "={{ $json.github_url || 'N/A' }}",
+            "Email": "={{ $json.email || 'N/A' }}",
+            "Source": "={{ $json.source }}",
+            "Headline": "={{ $json.headline }}",
+            "Location": "={{ $json.location }}",
+            "Summary": "={{ $json.summary }}",
+            "Company": "={{ $json.company || 'N/A' }}",
+            "Job Title": "={{ $json.job_title }}",
+            "Fit Reason": "={{ $json.fit_reason }}",
+            "Connections": 0,
+            "Fraud Flags": "={{ $json.fraud_flags?.join(', ')}}",
+            "Profile Photo": "={{ $json.profile_photo}}"
+          },
+          "matchingColumns": [
+            "Name"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "GitHub URL",
+              "displayName": "GitHub URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Headline",
+              "displayName": "Headline",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Connections",
+              "displayName": "Connections",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fit Reason",
+              "displayName": "Fit Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fraud Flags",
+              "displayName": "Fraud Flags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Profile Photo",
+              "displayName": "Profile Photo",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Sent",
+              "displayName": "Outreach Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Status",
+              "displayName": "Outreach Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Subject",
+              "displayName": "Outreach Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "fd31bf76-9113-45ec-a61c-785f8f0840ed",
+      "name": "Airtable — Create Candidate Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        3520,
+        -688
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "notes": "Replace YOUR_AIRTABLE_BASE_ID. Create table 'Candidates' with these columns first."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "10i3svZI12BPN8R3_MSltyZ5MGDvt-JCPIVOyvXOE50k",
+          "mode": "list",
+          "cachedResultName": "AI Recruitment MVP",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/10i3svZI12BPN8R3_MSltyZ5MGDvt-JCPIVOyvXOE50k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Shortlist",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/10i3svZI12BPN8R3_MSltyZ5MGDvt-JCPIVOyvXOE50k/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Score": "={{ $json.fields.Score || 0 }}",
+            "Name": "={{ $json.fields.Name || 'N/A' }}",
+            "LinkedIn URL": "={{ $json.fields['LinkedIn URL'] || 'N/A' }}",
+            "GitHub URL": "={{ $json.fields['GitHub URL'] || 'N/A' }}",
+            "Email": "={{ $json.fields.Email || 'N/A' }}",
+            "Source": "={{ $json.fields.Source || 'N/A' }}",
+            "Headline": "={{ $json.fields.Headline || 'N/A' }}",
+            "Location": "={{ $json.fields.Location || 'N/A' }}",
+            "Summary": "={{ $json.fields.Summary || 'N/A' }}",
+            "Company": "={{ $json.fields.Company || 'N/A' }}",
+            "Job Title": "={{ $json.fields['Job Title'] || 'N/A' }}",
+            "Fit Reason": "={{ $json.fields['Fit Reason'] || 'N/A' }}",
+            "Rank": "={{ $json.rank || $itemIndex + 1 }}"
+          },
+          "matchingColumns": [
+            "Name"
+          ],
+          "schema": [
+            {
+              "id": "Rank",
+              "displayName": "Rank",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Headline",
+              "displayName": "Headline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "GitHub URL",
+              "displayName": "GitHub URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fit Reason",
+              "displayName": "Fit Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "dbf54839-ccff-498d-9d90-cac0be767b35",
+      "name": "Google Sheets — Append Ranked List",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3728,
+        -688
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Y7OrrAjzBLG0A366",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Replace YOUR_GOOGLE_SHEET_ID. Sheet must have headers matching above column names."
+    },
+    {
+      "parameters": {
+        "jsCode": "const candidates = $input.all();\nconst jobTitle = candidates[0]?.json['Job Title'] || 'Unknown Role';\n\nconst top5 = candidates.slice(0, 5).map(function(c, i) {\n  const j = c.json;\n  const fraudLine = (j['Fraud Flags'] && j['Fraud Flags'] !== 'None') ? 'FRAUD FLAGS: ' + j['Fraud Flags'] : 'Clean profile';\n  return (i + 1) + '. ' + (j.Name || 'N/A') + ' - Score: ' + j.Score + '/100\\n' +\n    '   ' + (j.Headline || '') + '\\n' +\n    '   ' + (j.Location || '') + '\\n' +\n    '   LinkedIn: ' + (j['LinkedIn URL'] || 'N/A') + '\\n' +\n    '   GitHub: ' + (j['GitHub URL'] || 'N/A') + '\\n' +\n    '   ' + (j.Summary || '') + '\\n' +\n    '   Fit: ' + (j['Fit Reason'] || '') + '\\n' +\n    '   ' + fraudLine;\n}).join('\\n\\n');\n\nconst body = 'New Candidate Shortlist Ready: ' + jobTitle + '\\n\\n' +\n  'Total candidates: ' + candidates.length + '\\n' +\n  'Saved to Airtable and Google Sheets.\\n\\n' +\n  '--- TOP 5 PREVIEW ---\\n\\n' + top5 + '\\n\\n' +\n  '--- NEXT STEPS ---\\n' +\n  '1. Review full ranked list in Airtable\\n' +\n  '2. Approve candidates to advance to outreach\\n' +\n  '3. Flag any candidates to remove\\n\\n' +\n  'This was fully automated by your n8n recruitment workflow.';\n\nreturn [{\n  json: {\n    subject: '[Recruitment AI] Shortlist ready: ' + jobTitle + ' - ' + candidates.length + ' candidates',\n    body: body,\n    total_found: candidates.length\n  }\n}];"
+      },
+      "id": "40af396d-c7ff-45f2-bc8f-621c79f896f8",
+      "name": "Code — Build Notification Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3936,
+        -688
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "pranavtbuild@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "49079583-9abb-44a9-848a-7b4e3210962d",
+      "name": "Gmail — Notify Recruiter",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        4192,
+        -688
+      ],
+      "webhookId": "cf0a29ce-2717-499f-a0fd-ae6a8e8e13b4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Gy9thWj3W4pGt6vJ",
+          "name": "Gmail account"
+        }
+      },
+      "notes": "Replace YOUR_EMAIL@example.com with recruiter's email address."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'success', message: 'Recruitment workflow triggered. Shortlist will be ready in ~2 minutes.', job_title: $('Set — Clean Input').first().json.job_title, timestamp: $now.toISO() }) }}",
+        "options": {}
+      },
+      "id": "3d7df0af-77d7-4ef9-8ec9-1af7d3d19bd9",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        -512
+      ],
+      "notes": "Immediately confirms receipt. Actual processing continues async."
+    },
+    {
+      "parameters": {
+        "content": "## 🎯 RECRUITMENT AI MVP\n\n**SETUP CHECKLIST:**\n- [ ] Add OpenAI credential (HTTP Header Auth: Authorization: Bearer sk-...)\n- [ ] Add Airtable credential + replace BASE_ID\n- [ ] Add Google Sheets credential + replace SHEET_ID\n- [ ] Add Gmail OAuth2 credential + replace email\n- [ ] Replace YOUR_APIFY_TOKEN in Apify nodes\n- [ ] Replace YOUR_GITHUB_TOKEN in GitHub node\n\n**TEST ORDER:**\n1. Activate webhook\n2. Send test POST to /recruit-intake\n3. Check each node output step by step\n4. Verify Airtable gets records\n5. Verify Gmail notification arrives\n\n**COST ESTIMATE:**\n~$0.01–0.02 per full workflow run\n(50 candidates sourced + scored)",
+        "height": 500,
+        "width": 380
+      },
+      "id": "f42c8b42-544d-43c3-95f7-7c5f8d91da0a",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -832,
+        -1072
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔁 SCORING LOOP\n\nFlow:\nBatch (3 at a time)\n  → OpenAI score each\n  → Wait 2s (rate limit)\n  → IF score ≥ 50: keep\n  → IF score < 50: discard\n\nLoop continues until\nall candidates scored.\nThen Aggregate collects\nall passing candidates.",
+        "height": 240,
+        "width": 260
+      },
+      "id": "68938ab2-09cc-4d66-8d88-2988ef2ae512",
+      "name": "Loop Explanation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1984,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔀 SOURCING BRANCHES\n\nBranch 1: LinkedIn via Apify\n→ Wait 30s for run\n→ Fetch dataset\n→ Normalise schema\n\nBranch 2: GitHub Search API\n→ Instant response\n→ Normalise schema\n\nBoth merge into\nCombine → Deduplicate",
+        "height": 200,
+        "width": 260
+      },
+      "id": "7546661a-e977-4a77-8489-0ecdb72c4b45",
+      "name": "Branch Explanation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1136,
+        -416
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/users/{{ $json.login }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization ",
+              "value": "Bearer YOUR_GITHUB_TOKEN"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1856,
+        -544
+      ],
+      "id": "08c8d275-a1d8-450b-a489-2b7e01fc0180",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        -544
+      ],
+      "id": "f9c5e9fe-cb80-4b11-abeb-01da1c14b620",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "jsCode": "const candidate = $input.first().json;\n\nconst body = {\n  model: \"gpt-4o-mini\",\n  response_format: { type: \"json_object\" },\n  temperature: 0.1,\n  max_tokens: 300,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are a senior recruiter. Score how well a candidate matches a job. Output ONLY valid JSON with these fields: score (0-100), summary (max 2 sentences), fit_reason (1 sentence), fraud_flags (array of strings, empty if none)\"\n    },\n    {\n      role: \"user\",\n      content: `JOB: ${candidate.job_title}\\nRequired: ${candidate.must_have.join(\", \")}\\nRole: ${candidate.role_summary}\\n\\nCANDIDATE:\\n${candidate.profile_summary}`\n    }\n  ]\n};\n\nreturn [{ json: { ...candidate, _openai_body: JSON.stringify(body) } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2928,
+        -416
+      ],
+      "id": "e9c0bee7-39df-4c28-92a4-f74c9e48730e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=You are a senior recruiter. Score how well a candidate matches a job. Output ONLY valid JSON with these fields: score (0-100), summary (max 2 sentences), fit_reason (1 sentence), fraud_flags (array of strings, empty if none)\n"
+            },
+            {
+              "content": "=={{ \"JOB: \" + $json.job_title + \"\\nRequired: \" + $json.must_have.join(\", \") + \"\\nRole: \" + $json.role_summary + \"\\n\\nCANDIDATE:\\n\" + $json.profile_summary }}"
+            }
+          ]
+        },
+        "simplify": false,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        3136,
+        -416
+      ],
+      "id": "c70fada6-3776-4d28-b9e5-911b6fda3ffe",
+      "name": "Message a model",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 4
+      },
+      "id": "b481d903-c170-4650-b3d6-2bdd88de136a",
+      "name": "Wait — Rate Limit (4s)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3712,
+        -416
+      ],
+      "webhookId": "28b46ae8-9337-4f96-b392-0aff35eed6cf",
+      "notes": "Prevents OpenAI 429 rate limit errors. Remove if on Tier 3+ API."
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=You are a recruitment assistant. Extract structured job data and output ONLY valid JSON with no explanation, no markdown, no preamble. Output ONLY this JSON structure:\n{\n  \"job_title\": \"\",\n  \"role_summary\": \"\",\n  \"must_have\": [],\n  \"nice_to_have\": [],\n  \"location\": \"\",\n  \"seniority\": \"\",\n  \"search_query_linkedin\": \"\",\n  \"search_query_github\": \"\"\n}\n\nRules:\n- must_have: top 3-5 required technical skills from the JD\n- nice_to_have: optional/bonus skills\n- location: city and country only e.g. \"Hyderabad, India\"\n- seniority: one of \"junior\", \"mid\", \"senior\", \"lead\"\n- search_query_linkedin: format exactly as \"<job title> <top skill>\" e.g. \"React Developer TypeScript\"\n- search_query_github: format exactly as \"<skill1> <skill2> location:<city only> type:user\" e.g. \"React TypeScript location:Hyderabad type:user\" — use top 2 must_have skills and city only from location, no country"
+            },
+            {
+              "content": "=={{ \"Job Title: \" + $json.job_title + \"\\nDescription:\\n\" + $json.job_description + \"\\nLocation: \" + $json.location + \"\\nBudget: \" + $json.budget_min + \" - \" + $json.budget_max + \"\\nMust have: \" + $json.must_have.join(\", \") }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        544,
+        -688
+      ],
+      "id": "acc0cbb4-9e52-44b9-8127-67bfdae1502d",
+      "name": "Message a model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://jsearch.p.rapidapi.com/estimated-salary",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "job_title",
+              "value": "={{ $('Set — Clean Input').first().json.job_title }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $('Set — Clean Input').first().json.location }}"
+            },
+            {
+              "name": "radius",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "91a8c6afc7msh79bc68bf1855620p15e2acjsn6d07acd48c85"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "jsearch.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "428144d4-17e9-4b34-8409-15f2d36cb161",
+      "name": "HTTP — Fetch Salary Data (RapidAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4944,
+        -576
+      ],
+      "notes": "Uses JSearch on RapidAPI (free tier: 200 req/month). Replace key in header."
+    },
+    {
+      "parameters": {
+        "jsCode": "var raw = $input.first().json;\nvar data = raw.data || [];\nif (!data.length) return [{ json: { salary_min: 'N/A', salary_max: 'N/A', salary_median: 'N/A', salary_source: 'No data returned' } }];\nvar salaries = data.map(d => d.median_salary).filter(s => s > 0);\nvar median = salaries.length ? Math.round(salaries.reduce((a,b) => a+b,0)/salaries.length) : 0;\nvar min = salaries.length ? Math.min(...salaries) : 0;\nvar max = salaries.length ? Math.max(...salaries) : 0;\nreturn [{ json: { salary_min: min, salary_max: max, salary_median: median, salary_currency: data[0]?.salary_currency || 'USD', salary_source: 'JSearch/RapidAPI' } }];"
+      },
+      "id": "5af4de0d-e829-4cbb-832c-c0526f319e42",
+      "name": "Code — Build Salary Benchmark",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5168,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "10i3svZI12BPN8R3_MSltyZ5MGDvt-JCPIVOyvXOE50k",
+          "mode": "list",
+          "cachedResultName": "AI Recruitment MVP",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/10i3svZI12BPN8R3_MSltyZ5MGDvt-JCPIVOyvXOE50k/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 642806885,
+          "mode": "list",
+          "cachedResultName": "Salary Benchmarks",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/10i3svZI12BPN8R3_MSltyZ5MGDvt-JCPIVOyvXOE50k/edit#gid=642806885"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Job Title": "={{ $('Set — Clean Input').first().json.job_title }}",
+            "Location": "={{ $('Set — Clean Input').first().json.location }}",
+            "Salary Min": "={{ $json.salary_min }}",
+            "Salary Max": "={{ $json.salary_max }}",
+            "Salary Median": "={{ $json.salary_median }}",
+            "Currency": "={{ $json.salary_currency }}",
+            "Source": "={{ $json.salary_source }}",
+            "Fetched At": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "Job Title"
+          ],
+          "schema": [
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary Min",
+              "displayName": "Salary Min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary Max",
+              "displayName": "Salary Max",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary Median",
+              "displayName": "Salary Median",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Currency",
+              "displayName": "Currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fetched At",
+              "displayName": "Fetched At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "d73ab403-02d3-4d8a-8137-9083e0a045f5",
+      "name": "Google Sheets — Append Salary Benchmark",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5392,
+        -576
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Y7OrrAjzBLG0A366",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbllwAxivSAPA3tuE",
+          "mode": "list",
+          "cachedResultName": "Run Metrics",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tbllwAxivSAPA3tuE"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Job Title": "={{ $('Set — Clean Input').first().json.job_title }}",
+            "Location": "={{ $('Set — Clean Input').first().json.location }}",
+            "Candidates Sourced": "={{ $('Code — Deduplicate Candidates').all().length }}",
+            "Budget Min": "={{ $('Set — Clean Input').first().json.budget_min }}",
+            "Budget Max": "={{ $('Set — Clean Input').first().json.budget_max }}",
+            "Run ID": "={{ $workflow.id }}-{{ $now.toFormat('yyyyMMdd-HHmmss') }}",
+            "Candidates Shortlisted": "={{ $('Code — Sort & Limit Top 20').all().length }}",
+            "Run Started": "={{ $('Set — Clean Input').first().json.intake_timestamp }}",
+            "Run Completed": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Run ID",
+              "displayName": "Run ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false
+            },
+            {
+              "id": "Candidates Sourced",
+              "displayName": "Candidates Sourced",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Candidates Shortlisted",
+              "displayName": "Candidates Shortlisted",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Run Started",
+              "displayName": "Run Started",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Run Completed",
+              "displayName": "Run Completed",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false
+            },
+            {
+              "id": "Budget Min",
+              "displayName": "Budget Min",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Budget Max",
+              "displayName": "Budget Max",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "f8bc0168-8a2b-4c93-97ac-9101b54146eb",
+      "name": "Airtable — Log Run Metrics",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        5296,
+        -320
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are reviewing candidate data for diversity signals.\n\nCandidate summary: {{ $('Code — Sort & Limit Top 20').first().json.summary }}\nLocation: {{ $('Code — Sort & Limit Top 20').first().json.location }}\nBio/Background: {{ $('Code — Sort & Limit Top 20').first().json.about || '' }}\nReturn ONLY JSON:\n{\n  \"non_traditional_background\": true/false,\n  \"geographic_diversity\": \"<region or 'standard'>\",\n  \"education_diversity\": \"<non-traditional/traditional/unknown>\",\n  \"diversity_note\": \"<1 sentence neutral note>\"\n}\n\nDo NOT infer race, gender, or protected characteristics. Use only geography and education signals."
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "65b5aef9-5517-47db-9fe2-cb782d931941",
+      "name": "OpenAI — Diversity Signal Check",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        4352,
+        -576
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      },
+      "notes": "Runs after Sort & Limit. Uses only geographic/educational signals. Privacy-safe."
+    },
+    {
+      "parameters": {
+        "jsCode": "var raw = $input.first().json;\n\n// Handle both response formats\nvar text = '';\nif (raw.output && raw.output[0]) {\n  text = raw.output[0].content[0].text;\n} else if (raw.message && raw.message.content) {\n  text = typeof raw.message.content === 'string' \n    ? raw.message.content \n    : raw.message.content[0].text;\n}\n\nvar clean = text.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\nvar div;\ntry { \n  div = JSON.parse(clean); \n} catch(e) { \n  div = { \n    non_traditional_background: false, \n    geographic_diversity: 'unknown', \n    education_diversity: 'unknown', \n    diversity_note: '' \n  }; \n}\n\nvar prev = $input.first().json;\n\nreturn [{ \n  json: { \n    ...prev, \n    non_traditional_background: div.non_traditional_background,\n    geographic_diversity: div.geographic_diversity,\n    education_diversity: div.education_diversity,\n    diversity_note: div.diversity_note\n  } \n}];"
+      },
+      "id": "f6b7e8d3-f676-4c83-ac0a-3e739b08b7e3",
+      "name": "Code — Attach Diversity Signal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4720,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 📥 MODULE: Inbound Application Screening\n**Covers Point 2 & 10**\n\nConnect Google Form / Typeform → POST to `/webhook/inbound-apply`\n\nFlow: Receive → Normalise → OpenAI Score → Filter ≥50 → Airtable log OR auto-reject email\n\nAdd Clearbit enrichment node after the score filter for email verification.",
+        "width": 1300,
+        "color": 4
+      },
+      "id": "87667391-ebe8-4cf1-a75a-ab60949aec65",
+      "name": "Note — Inbound Module",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 💰 MODULE: Salary Benchmarking\n**Covers Point 8 & 12**\n\nRuns after Gmail notify. Calls JSearch (RapidAPI) for salary data.\nOutputs min/max/median to 'Salary Benchmarks' sheet.\n\n⚙️ Replace `YOUR_RAPIDAPI_KEY`. Free tier = 200 req/month.",
+        "height": 220,
+        "width": 700,
+        "color": 6
+      },
+      "id": "dee32e2b-ca77-4423-8ff5-ec626329ba3c",
+      "name": "Note — Salary Benchmarking",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4592,
+        -896
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 📊 MODULE: ROI / Run Metrics\n**Covers Point 15**\n\nLogs every pipeline run to Airtable 'Run Metrics' table.\nCreate that table with: Run ID, Job Title, Sourced, Shortlisted, Started, Completed, Location, Budget.",
+        "height": 162,
+        "width": 580,
+        "color": 3
+      },
+      "id": "b541e102-57ff-46ad-83e6-65e9a542debe",
+      "name": "Note — Run Metrics",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4480,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🌍 MODULE: Diversity Signal Layer\n**Covers Point 11**\n\nInserts between Sort & Limit and Airtable. Uses only geography + education signals — no protected characteristics.\nAdds fields: non_traditional_background, geographic_diversity, education_diversity, diversity_note.",
+        "height": 194,
+        "width": 600,
+        "color": 2
+      },
+      "id": "b1d50774-a526-4698-b77a-4003a8311009",
+      "name": "Note — Diversity Layer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3856,
+        -896
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "Run actor and get dataset",
+        "actorId": {
+          "__rl": true,
+          "value": "M2FMdjRVeF1HPGFcc",
+          "mode": "list",
+          "cachedResultName": "LinkedIn Profile Search Scraper No Cookies ✅ Find all people 📧 (harvestapi/linkedin-profile-search)",
+          "cachedResultUrl": "https://console.apify.com/actors/M2FMdjRVeF1HPGFcc/input"
+        },
+        "customBody": "={\n  \"search\": \"{{ $('Code — Extract Parsed JSON').first().json.search_query_linkedin }}\",\n  \"locations\": [\"{{ $('Code — Extract Parsed JSON').first().json.location }}\"],\n  \"maxItems\": 20\n}"
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        -784
+      ],
+      "id": "9f8b8766-f7dd-40d2-80c8-8ba8763dc44b",
+      "name": "Get data from Linkedin",
+      "credentials": {
+        "apifyApi": {
+          "id": "GD2rVPWf0qBSk4Mc",
+          "name": "Apify account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook — Job Intake": {
+      "main": [
+        [
+          {
+            "node": "Set — Clean Input",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set — Clean Input": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Extract Parsed JSON": {
+      "main": [
+        [
+          {
+            "node": "Code — Prepare Branch Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Prepare Branch Items": {
+      "main": [
+        [
+          {
+            "node": "Switch — LinkedIn or GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch — LinkedIn or GitHub": {
+      "main": [
+        [
+          {
+            "node": "Get data from Linkedin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GitHub — Search Users",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Normalise LinkedIn Results": {
+      "main": [
+        [
+          {
+            "node": "Merge — Combine All Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub — Search Users": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Normalise GitHub Results": {
+      "main": [
+        [
+          {
+            "node": "Merge — Combine All Candidates",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge — Combine All Candidates": {
+      "main": [
+        [
+          {
+            "node": "Code — Deduplicate Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Deduplicate Candidates": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches — Scoring Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches — Scoring Loop": {
+      "main": [
+        [
+          {
+            "node": "Aggregate — Collect Passing Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Attach Score to Candidate": {
+      "main": [
+        [
+          {
+            "node": "Wait — Rate Limit (4s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate — Collect Passing Candidates": {
+      "main": [
+        [
+          {
+            "node": "Code — Sort & Limit Top 20",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Sort & Limit Top 20": {
+      "main": [
+        [
+          {
+            "node": "Airtable — Create Candidate Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable — Create Candidate Record": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Append Ranked List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets — Append Ranked List": {
+      "main": [
+        [
+          {
+            "node": "Code — Build Notification Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build Notification Email": {
+      "main": [
+        [
+          {
+            "node": "Gmail — Notify Recruiter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code — Normalise GitHub Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code — Attach Score to Candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait — Rate Limit (4s)": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches — Scoring Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Code — Extract Parsed JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail — Notify Recruiter": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — Diversity Signal Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — Diversity Signal Check": {
+      "main": [
+        [
+          {
+            "node": "Code — Attach Diversity Signal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Attach Diversity Signal": {
+      "main": [
+        [
+          {
+            "node": "HTTP — Fetch Salary Data (RapidAPI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP — Fetch Salary Data (RapidAPI)": {
+      "main": [
+        [
+          {
+            "node": "Code — Build Salary Benchmark",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Build Salary Benchmark": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Append Salary Benchmark",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets — Append Salary Benchmark": {
+      "main": [
+        [
+          {
+            "node": "Airtable — Log Run Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get data from Linkedin": {
+      "main": [
+        [
+          {
+            "node": "Code — Normalise LinkedIn Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "f2296aba-bed4-4851-90fc-fa8cac58a8ef",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2ea47243590a88a6a8a6aef92da5894045cc68fdb4d9f5707a0c4d1a4c77c398"
+  },
+  "id": "iqlw9MxWmcTHsOEYVLYWp",
+  "tags": [
+    {
+      "updatedAt": "2026-03-08T10:49:02.121Z",
+      "createdAt": "2026-03-08T10:49:02.121Z",
+      "id": "KSMqZaKyDYPwZ1O6",
+      "name": "ai-automation"
+    },
+    {
+      "updatedAt": "2026-03-08T10:49:02.114Z",
+      "createdAt": "2026-03-08T10:49:02.114Z",
+      "id": "n34w26B546a0U4MR",
+      "name": "recruitment"
+    },
+    {
+      "updatedAt": "2026-03-08T10:49:02.082Z",
+      "createdAt": "2026-03-08T10:49:02.082Z",
+      "id": "w2i4ulkmQ5lbXIqr",
+      "name": "mvp"
+    }
+  ]
+}

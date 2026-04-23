@@ -1,0 +1,486 @@
+{
+  "name": "AI Recruitment — Contract Sending",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b73b8546-aacf-4fc6-b726-66f3c19e76e4",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblU7DHzlkbBhx7YK",
+          "mode": "list",
+          "cachedResultName": "Candidates",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tblU7DHzlkbBhx7YK"
+        },
+        "filterByFormula": "AND({Status} = 'Placed', {Contract Sent} = '')",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "de39a4a4-5688-42f1-858b-58b57bc0ab4f",
+      "name": "Search records",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://demo.docusign.net/restapi/v2.1/accounts/e64faf6e-cc98-4d2e-be1b-e312f715453f/envelopes",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer '+ $json.access_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"templateId\": \"8624ce82-bb8a-4533-87eb-c001e2d8286b\",\n  \"status\": \"sent\",\n  \"templateRoles\": [\n    {\n      \"roleName\": \"Agency\",\n      \"name\": \"Pranav Talwalkar\",\n      \"email\": \"pranavtbuild@gmail.com\"\n    },\n    {\n      \"roleName\": \"Client\",\n      \"name\": \"={{ $('Search records').first().json['Company'] }}\",\n      \"email\": \"pranavtbuild+client@gmail.com\"\n    },\n    {\n      \"roleName\": \"Candidate\",\n      \"name\": \"={{ $('Search records').first().json['Name'] }}\",\n      \"email\": \"pranavtbuild+candidate@gmail.com\"\n    }\n  ],\n  \"emailSubject\": \"={{ 'Recruitment Placement Agreement — ' + $('Search records').first().json['Name'] + ' for ' + $('Search records').first().json['Job Title'] }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        720,
+        0
+      ],
+      "id": "11258561-3c98-4d17-a929-5ca2a81366ed",
+      "name": "HTTP Request — Send DocuSign Envelope node"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\n// Your DocuSign credentials\nconst integrationKey = '8652c182-efef-4d35-b605-61660cf91f1d';\nconst userId = 'b23d35bf-83de-4060-934d-1b6407e4fd1e';\nconst privateKey = `-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAuDelqPhFD5nu3alfn0SM2380Mn5Xk/JU+cbHRKoAWueGQFfw\ns4D5K/fK2vt8LnYyXruSysfxYlXdTYSRWbgNjJLkgz7tBoJAK+zNcXB5dhD7/3DG\n3znbG4GbbSmdtM5TY9sdWPeBDFi5rkWK3f0TEX6zN7xViyQLk7ASex0q67LCOj/J\nJrPaRakubYIV2yRjJgYEcWLwJzarYitu2ZhhqIWBWJmqq7YPleCQBXNGOYI3YZMb\nYW6QDldFVlPr3I1OTNuCiqUyKmRskXWrOCn2Yl1qAb2ZsGF7UwE8eg4GtvXKDPmk\n3HVw3Df4sRk8G6LMyWwVlPvVtRRPm3uZFjvIzQIDAQABAoIBABT94la608PPWrTP\nlCHmAdcRS7VlSD2Ho79Cs3pTlO7G6zlxy+/ohnxIJEmH1sLEnUDGRxfsaMk315v5\nu0Zp/sFCC+AYz5GqTf2zYkXG91BI5y5Yf5D4WstrnXZ3A42S5VW/pjx5F698fMwr\nCIP7TqzzryBuyaCtXtRZgAGfdUCeUJjo0vTKtahZfUY2s5Woc8Zj6S7LN4AAm33v\nQNbNcTLdEK+Hw5n3tzes/nDiq09Gfbr4ZqleHp0EZVnKrmDdxMirV9tBHE5c6eoX\n5MmFhvgiOr1IFtJfK3V5d4zynr9KeGEvUjkxzfIffgm3rNGinpIYOPNebGwiOERl\nUdRgqVECgYEA3yOj9GQvalWtzEqW2ulnMq9oqLZq4WoqA2YWOjnoMkdppVUVqGCA\nj9/xuq5MyjzCbjKQIXM2nRiZj6vDmOjntTFK6ajpKXXKBMko+iX8u+VQmpgGtYxQ\nRt3GCSDMd+bSfL4aRafJ3MTnLw+CMDkosQaImk9rwpZVNvzO0/McVtsCgYEA01im\nqwU8o/AC3oNQXKnAKCOIHp61ef3nGmQy3XuvXMFJzz3Gioezm23wROPuzr150i7w\nRbJFYycAIYDg8Zz7pt+ArGaRrfN/qGYyrXUYx/ANH4HAExaPs9GeBx0fsziUkrOq\nMLR2riVjtFYdvzDKc+dnSPaao9RWdgt+EtM8C3cCgYEAraW1vMWOZKjihJ3zQc7r\nYXVB9DFpgZw1r8ltOMjBmwcZ/vD01sCqq8xx+H4WAjhAcrNkmLNpZ92x+y2HHOL7\nFnWSv72UHZCtswW8ntabFLoC/Rub9QKJomyJ5aahmBmH6k2iclx96hFNe8EM5mxE\n72aPPc7apGaLUCxy5FxHzIsCgYAVHO8ReKV1Lx3qQq39g8u5dss7W9l/RVkX7tiR\n/bAoEPsho+c4oZPUvCfbifWqW41W7O991vBNlnDR6AEQwgD1y7AcCOcWvJONLCB1\n6ZO/LYDyG9EnVwKmERO7XDJ1gfp9qUsgMHcGsJ+EPXIdTm97IqvTwybxpN26Ty2a\nDdYawwKBgQCQkaWat5QoCaVu2G/SgDQO7N2PPeB4YjDN8AxLSSyKhlA7mojqs2Fy\nooKqPWIGwc+JRG2HklkSDL3TX1x0eXqI0FfV4bDbe+0PQCN5LpkgcpBARkknIn0b\n+S6iMvq8VUCvgbsvOV4qxC3GW7wfTkWUPljUJgnPNyjmi3XlehskAA==\n-----END RSA PRIVATE KEY-----`;\n\n// Build JWT\nconst header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');\nconst now = Math.floor(Date.now() / 1000);\nconst payload = Buffer.from(JSON.stringify({\n  iss: integrationKey,\n  sub: userId,\n  aud: 'account-d.docusign.com',\n  iat: now,\n  exp: now + 3600,\n  scope: 'signature impersonation'\n})).toString('base64url');\n\nconst sign = crypto.createSign('RSA-SHA256');\nsign.update(`${header}.${payload}`);\nconst signature = sign.sign(privateKey, 'base64url');\n\nconst jwt = `${header}.${payload}.${signature}`;\n\n// Exchange JWT for access token\nconst response = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://account-d.docusign.com/oauth/token',\n  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,\n});\n\nconst data = response;\nreturn [{ json: { access_token: data.access_token, token_type: data.token_type } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "04efe401-cf69-496e-aef3-fb39f88a1d00",
+      "name": "Code — DocuSign JWT Auth"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appztfAzAxlGDNYND",
+          "mode": "list",
+          "cachedResultName": "Agency ",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblU7DHzlkbBhx7YK",
+          "mode": "list",
+          "cachedResultName": "Candidates",
+          "cachedResultUrl": "https://airtable.com/appztfAzAxlGDNYND/tblU7DHzlkbBhx7YK"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Contract Sent": "={{ new Date().toISOString() }}",
+            "id": "={{ $('Search records').first().json.id }}",
+            "DocuSign Envelope ID": "={{ $('HTTP Request — Send DocuSign Envelope node').first().json.envelopeId }}",
+            "Status": "Placed",
+            "Score": 0,
+            "Connections": 0
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "GitHub URL",
+              "displayName": "GitHub URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Headline",
+              "displayName": "Headline",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Connections",
+              "displayName": "Connections",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fit Reason",
+              "displayName": "Fit Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fraud Flags",
+              "displayName": "Fraud Flags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Profile Photo",
+              "displayName": "Profile Photo",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Sent",
+              "displayName": "Outreach Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Status",
+              "displayName": "Outreach Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Subject",
+              "displayName": "Outreach Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Approved",
+                  "value": "Approved"
+                },
+                {
+                  "name": "Rejected",
+                  "value": "Rejected"
+                },
+                {
+                  "name": "Pending",
+                  "value": "Pending"
+                },
+                {
+                  "name": "Placed",
+                  "value": "Placed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Modified",
+              "displayName": "Last Modified",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "Contract Sent",
+              "displayName": "Contract Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "DocuSign Envelope ID",
+              "displayName": "DocuSign Envelope ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        928,
+        0
+      ],
+      "id": "0fb5b7b3-0562-4792-ba3e-1780d63e50ac",
+      "name": "Update record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Code — DocuSign JWT Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — DocuSign JWT Auth": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request — Send DocuSign Envelope node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request — Send DocuSign Envelope node": {
+      "main": [
+        [
+          {
+            "node": "Update record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "4c987075-87c3-4126-be49-2b50a021907b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2ea47243590a88a6a8a6aef92da5894045cc68fdb4d9f5707a0c4d1a4c77c398"
+  },
+  "id": "4wSOY4qNdci-M-1KIDuRg",
+  "tags": []
+}

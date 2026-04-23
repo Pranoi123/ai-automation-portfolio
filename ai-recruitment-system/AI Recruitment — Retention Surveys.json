@@ -1,0 +1,671 @@
+{
+  "name": "AI Recruitment — Retention Surveys",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        16
+      ],
+      "id": "c9dde1ed-c873-49db-8849-079be532c8e5"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblU7DHzlkbBhx7YK"
+        },
+        "filterByFormula": "AND(Status='Placed', {Contract Sent}!='', {Survey 7 Day Sent}='', IS_BEFORE(DATEADD({Contract Sent}, 6, 'days'), TODAY()))",
+        "options": {}
+      },
+      "name": "Search — 7 Day Candidates",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        304,
+        -144
+      ],
+      "id": "d50fc4bf-b529-49e7-8543-6262e82eb11d",
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblU7DHzlkbBhx7YK"
+        },
+        "filterByFormula": "=AND(Status='Placed', {Contract Sent}!='', {Survey 30 Day Sent}='')",
+        "options": {}
+      },
+      "name": "Search — 30 Day Clients",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        304,
+        160
+      ],
+      "id": "1d40777c-444e-43e1-9ced-4fed39116d53",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "pranavtbuild@gmail.com",
+        "subject": "=How's your first week going, {{ $('Search — 7 Day Candidates').first().json.Name }}? 🚀",
+        "message": "={{ $json.output[0].content[0].text }}",
+        "options": {}
+      },
+      "name": "Gmail — Send 7 Day Survey",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        816,
+        -144
+      ],
+      "id": "6951a25e-d67a-45f6-8d55-81b757598d99",
+      "webhookId": "2f9d6581-5a38-4f69-95b2-a200abd156b3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Gy9thWj3W4pGt6vJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "pranavtbuild@gmail.com",
+        "subject": "=30-Day Placement Review — {{ $('Search — 30 Day Clients').first().json.Name }} at {{ $('Search — 30 Day Clients').first().json.Company }}\n",
+        "message": "={{ $json.output[0].content[0].text }}",
+        "options": {}
+      },
+      "name": "Gmail — Send 30 Day Survey",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        816,
+        160
+      ],
+      "id": "488d62f8-c4a5-4785-8c02-bb453ac13598",
+      "webhookId": "042bc9fc-81f6-48f2-a7a4-c1622c0b0406",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Gy9thWj3W4pGt6vJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "appztfAzAxlGDNYND"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblU7DHzlkbBhx7YK"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Search — 7 Day Candidates').first().json.id }}",
+            "Survey 7 Day Sent": "={{ new Date().toISOString().split('T')[0] }}",
+            "Score": 0,
+            "Connections": 0
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "GitHub URL",
+              "displayName": "GitHub URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Headline",
+              "displayName": "Headline",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Connections",
+              "displayName": "Connections",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fit Reason",
+              "displayName": "Fit Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Fraud Flags",
+              "displayName": "Fraud Flags",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Profile Photo",
+              "displayName": "Profile Photo",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Sent",
+              "displayName": "Outreach Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Status",
+              "displayName": "Outreach Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Outreach Subject",
+              "displayName": "Outreach Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Approved",
+                  "value": "Approved"
+                },
+                {
+                  "name": "Rejected",
+                  "value": "Rejected"
+                },
+                {
+                  "name": "Pending",
+                  "value": "Pending"
+                },
+                {
+                  "name": "Placed",
+                  "value": "Placed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Modified",
+              "displayName": "Last Modified",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Contract Sent",
+              "displayName": "Contract Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "DocuSign Envelope ID",
+              "displayName": "DocuSign Envelope ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Survey 7 Day Sent",
+              "displayName": "Survey 7 Day Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Survey 30 Day Sent",
+              "displayName": "Survey 30 Day Sent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Client Email",
+              "displayName": "Client Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Client Name",
+              "displayName": "Client Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "name": "Airtable — Log 7 Day Sent",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1056,
+        -144
+      ],
+      "id": "98157fe2-0820-4df1-85bf-064fc6d69274",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "YttAY15hYeWHxUKt",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "GPT-4O"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Candidate Name: {{ $json.Name }}\nJob Title: {{ $json['Job Title'] }}\nCompany: {{ $json.Company }}\nGoogle Form Link: https://docs.google.com/forms/d/e/1FAIpQLSc08pc25oJBlHsnSTBzEyU8RrYDSwuYie_usoAy0BfllGBu3g/viewform?usp=header\n\nWrite the 7-day check-in email."
+            },
+            {
+              "role": "system",
+              "content": "You are AMAI Agency's retention specialist. Write a warm, friendly 7-day check-in email to a candidate who just started a new role. Keep it short, genuine and encouraging. End with the Google Form link asking them to fill out a quick feedback survey. Sign off as AMAI Recruitment Team."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        496,
+        -144
+      ],
+      "id": "122adb59-c0c2-4bf1-af45-621f1821d47c",
+      "name": "OpenAI — 7 Day Email",
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "GPT-4O"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Client Company: {{ $json.Company }}\nCandidate Placed: {{ $json.Name }}\nJob Title: {{ $json['Job Title'] }}\nClient Name: Pranav T\nGoogle Form Link: https://docs.google.com/forms/d/e/1FAIpQLScANLyDAFRSnBCHH6fFXuPJr0ywNruNrsS2qeEDEI6O60hC_w/viewform?usp=header\n\nWrite the 30-day satisfaction survey email."
+            },
+            {
+              "role": "system",
+              "content": "You are AMAI Agency's retention specialist. Write a professional 30-day satisfaction survey email to a client asking for feedback on a recent placement. Keep it concise and professional. End with the Google Form link. Sign off as AMAI Recruitment Team."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        528,
+        160
+      ],
+      "id": "ccba6705-e75d-4fa3-a54c-b6ec2bb626c7",
+      "name": "OpenAI — 30 Day Email",
+      "credentials": {
+        "openAiApi": {
+          "id": "NUZhbJX1HJtOYO8G",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Important \n*Remember to edit your email address*\n[Guide](https://docs.n8n.io/workflows/components/sticky-notes/)"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        496,
+        16
+      ],
+      "typeVersion": 1,
+      "id": "f1b962b6-e429-4e3b-8e9c-02f7e01c255a",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search — 7 Day Candidates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Search — 30 Day Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail — Send 7 Day Survey": {
+      "main": [
+        [
+          {
+            "node": "Airtable — Log 7 Day Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail — Send 30 Day Survey": {
+      "main": [
+        []
+      ]
+    },
+    "Search — 7 Day Candidates": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — 7 Day Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search — 30 Day Clients": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — 30 Day Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — 7 Day Email": {
+      "main": [
+        [
+          {
+            "node": "Gmail — Send 7 Day Survey",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — 30 Day Email": {
+      "main": [
+        [
+          {
+            "node": "Gmail — Send 30 Day Survey",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "2548af52-0af0-4dc0-8f91-64d1ac216a40",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2ea47243590a88a6a8a6aef92da5894045cc68fdb4d9f5707a0c4d1a4c77c398"
+  },
+  "id": "5X7x0vS672fEtLwatydHi",
+  "tags": []
+}

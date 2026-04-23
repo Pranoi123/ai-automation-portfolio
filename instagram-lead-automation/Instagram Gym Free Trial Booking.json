@@ -1,0 +1,672 @@
+{
+  "name": "Instagram Gym Free Trial Booking",
+  "nodes": [
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "path": "1b1eade4-7796-47bf-9078-71c38f14c835",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -624,
+        832
+      ],
+      "id": "b9745377-8b15-444c-8e8b-b45dba26d5a4",
+      "name": "Webhook",
+      "webhookId": "1b1eade4-7796-47bf-9078-71c38f14c835"
+    },
+    {
+      "parameters": {
+        "jsCode": "let conversationData = {};\n\ntry {\n  const items = $('Get row(s) in sheet1').all();\n  if (items && items.length > 0 && items[0].json.senderId) {\n    conversationData = items[0].json;\n  }\n} catch(e) {\n  conversationData = {};\n}\n\nconst senderId = $('Code in JavaScript2').item.json.senderId;\nconst messageText = $('Code in JavaScript2').item.json.messageText;\nconst isNew = $('Code in JavaScript2').item.json.isNewConversation;\n\n// If TRIAL keyword or new conversation, always reset everything\nif (isNew || messageText.toUpperCase().trim() === \"TRIAL\") {\n  return [{\n    json: {\n      senderId: senderId,\n      messageText: messageText,\n      step: 0,\n      name: \"\",\n      goal: \"\",\n      phone: \"\",\n      preferredTime: \"\",\n      isNew: true\n    }\n  }];\n}\n\n// Continue existing conversation\nconst step = parseInt(conversationData.step || 0);\n\nreturn [{\n  json: {\n    senderId: senderId,\n    messageText: messageText,\n    step: step,\n    name: conversationData.name || \"\",\n    goal: conversationData.goal || \"\",\n    phone: conversationData.phone || \"\",\n    preferredTime: conversationData.preferredTime || \"\",\n    isNew: false\n  }\n}];"
+      },
+      "id": "0c64f933-d461-413d-a070-a323a564c89c",
+      "name": "Build Conversation State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $input.first().json;\nconst messageText = state.messageText;\nconst step = parseInt(state.step) || 0;\nlet replyMessage = \"\";\nlet nextStep = step;\nlet updatedState = { ...state };\n\nif (state.isNew || step === 0) {\n  replyMessage = \"🔥 Awesome! Lets book your FREE trial session. What is your full name?\";\n  nextStep = 1;\n  updatedState.step = 1;\n  updatedState.leadCaptured = false;\n}\nelse if (step === 1) {\n  updatedState.name = messageText;\n  replyMessage = \"Nice to meet you \" + messageText + \" 💪 What is your fitness goal? Reply: 1) Fat loss 2) Muscle gain 3) General fitness 4) Strength training\";\n  nextStep = 2;\n  updatedState.step = 2;\n  updatedState.leadCaptured = false;\n}\nelse if (step === 2) {\n  const goalMap = { \"1\": \"Fat loss\", \"2\": \"Muscle gain\", \"3\": \"General fitness\", \"4\": \"Strength training\" };\n  updatedState.goal = goalMap[messageText] || messageText;\n  replyMessage = \"Perfect 👌 What time works best for you? Reply: 1) Morning 2) Afternoon 3) Evening\";\n  nextStep = 3;\n  updatedState.step = 3;\n  updatedState.leadCaptured = false;\n}\nelse if (step === 3) {\n  const timeMap = { \"1\": \"Morning\", \"2\": \"Afternoon\", \"3\": \"Evening\" };\n  updatedState.preferredTime = timeMap[messageText] || messageText;\n  replyMessage = \"Great choice! 📱 What is your phone number so we can confirm your slot?\";\n  nextStep = 4;\n  updatedState.step = 4;\n  updatedState.leadCaptured = false;\n}\nelse if (step === 4) {\n  updatedState.phone = messageText;\n  replyMessage = \"🔥 You are all set \" + updatedState.name + \"! Our team will contact you shortly on \" + messageText + \" to confirm your FREE trial session. Get ready to crush your \" + updatedState.goal + \" goals! 💪\";\n  nextStep = 5;\n  updatedState.step = 5;\n  updatedState.leadCaptured = true;\n}\nelse {\n  replyMessage = \"Hi \" + updatedState.name + \"! Your trial is already booked. Our team will contact you soon! 💪 Type TRIAL to book for someone else.\";\n  updatedState.leadCaptured = false;\n}\n\nreturn [{\n  json: {\n    senderId: updatedState.senderId,\n    name: updatedState.name || \"\",\n    goal: updatedState.goal || \"\",\n    phone: updatedState.phone || \"\",\n    preferredTime: updatedState.preferredTime || \"\",\n    step: nextStep,\n    nextStep: nextStep,\n    replyMessage: replyMessage,\n    leadCaptured: updatedState.leadCaptured,\n    date: new Date().toISOString(),\n    isNew: updatedState.isNew || false\n  }\n}];"
+      },
+      "id": "d71dfb80-7ada-4902-9279-d33b1370d52f",
+      "name": "Decide Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.instagram.com/v21.0/me/messages",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": {\"id\": \"{{ $json.senderId }}\"},\n  \"message\": {\"text\": \"{{ $json.replyMessage.replace(/\\n/g, '\\\\n') }}\"},\n  \"access_token\": \"IGAAagPQLOZCxlBZAFlFOFk2ZAlptX19vYTRlUG9pdFIzRzZAEalJEY2h3QzRxRzZAsVXdKRGFQSFZA3M0xZAMHMwNDZAlMmpPeUpPUlk3aEtjdk81X3JZAUndYTVhDMnBPSGt5a0NwVVR6WUJzSzRQVldtMGh2NFRHUGhhMVJma0tZAeVNYbwZDZD\"\n}",
+        "options": {}
+      },
+      "id": "f55e3c6a-8cdf-4499-8c2f-f02e3c6c8712",
+      "name": "Send Instagram Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1X6e6RCWhKKSlvrKIPjJbjEHymx_QcFoMKr5U0TQeLFo",
+          "mode": "list",
+          "cachedResultName": "Memory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1X6e6RCWhKKSlvrKIPjJbjEHymx_QcFoMKr5U0TQeLFo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1X6e6RCWhKKSlvrKIPjJbjEHymx_QcFoMKr5U0TQeLFo/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "senderId": "={{ $json.senderId }}",
+            "step": "={{ $json.nextStep }}\n",
+            "name": "={{ $json.name }}",
+            "goal": "={{ $json.goal }}",
+            "phone": "={{ $json.phone }}",
+            "preferredTime": "={{ $json.preferredTime }}",
+            "Last Updated ": "={{ $json.date }}"
+          },
+          "matchingColumns": [
+            "senderId"
+          ],
+          "schema": [
+            {
+              "id": "senderId",
+              "displayName": "senderId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "goal",
+              "displayName": "goal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "preferredTime",
+              "displayName": "preferredTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Last Updated ",
+              "displayName": "Last Updated ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b6eb1254-ce93-42b0-8d16-b01741d2b3c9",
+      "name": "Save Conversation State",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        896,
+        992
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Y7OrrAjzBLG0A366",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "lead-captured-check",
+              "leftValue": "={{ $('Decide Response').item.json.leadCaptured }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f10a196e-dd44-4c83-933b-d09934797b94",
+      "name": "Lead Captured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1Tow-nm6JBVegtGK3DcGw2jqnPwuP7iXO3xm1zfMXTaE",
+          "mode": "list",
+          "cachedResultName": "Appointments",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Tow-nm6JBVegtGK3DcGw2jqnPwuP7iXO3xm1zfMXTaE/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Tow-nm6JBVegtGK3DcGw2jqnPwuP7iXO3xm1zfMXTaE/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "goal": "={{ $json.goal }}",
+            "phone": "={{ $json.phone }}",
+            "preferredTime": "={{ $json.preferredTime }}",
+            "Instagram ID": "={{ $json.senderId }}",
+            "date": "={{ $json.date }}",
+            "Source": "Instagram Free Trial"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "goal",
+              "displayName": "goal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "preferredTime",
+              "displayName": "preferredTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Instagram ID",
+              "displayName": "Instagram ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "bf14e9d4-d2d8-480c-906c-c96e812e0349",
+      "name": "Save to Appointments",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1328,
+        832
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Y7OrrAjzBLG0A366",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "pranavtbuild@gmail.com",
+        "subject": "🚨 New Free Trial Lead!",
+        "emailType": "text",
+        "message": "=New Free Trial Booking!\n\nName: {{ $json.name }}\nGoal: {{ $json.goal }}\nPhone: {{ $json.phone }}\nPreferred Time: {{ $json.preferredTime }}\nInstagram ID: {{ $json.senderId }}\nDate: {{ $json.date }}\n\nLogin to Google Sheets to view all leads.",
+        "options": {}
+      },
+      "id": "b11fc403-320d-474c-ba39-83fdb767259c",
+      "name": "Send Email Notification",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1328,
+        992
+      ],
+      "webhookId": "05b1d67d-052e-4848-a7d6-3f7e1ed54801",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Gy9thWj3W4pGt6vJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const VERIFY_TOKEN = \"test\";\nconst input = $input.first().json;\nconst MY_INSTAGRAM_ID = \"17841477855620962\";\n\n// Handle webhook verification (GET)\nif (input.query && input.query[\"hub.mode\"]) {\n  const mode = input.query[\"hub.mode\"];\n  const token = input.query[\"hub.verify_token\"];\n  const challenge = input.query[\"hub.challenge\"];\n  if (mode === \"subscribe\" && token === VERIFY_TOKEN) {\n    return [{ json: { isVerification: true, challenge: challenge } }];\n  }\n}\n\n// Keywords that trigger the DM flow from comments\nconst TRIGGER_KEYWORDS = [\"trial\", \"free\", \"info\", \"join\"];\n\n// Check if it's a COMMENT event\nconst changes = input.body?.entry?.[0]?.changes?.[0];\nif (changes?.field === \"comments\") {\n  const commentText = changes?.value?.text || \"\";\n  const commenterId = changes?.value?.from?.id;\n  const commentId = changes?.value?.id;\n  const parentId = changes?.value?.parent_id;\n\n  // Ignore if it's a reply to a reply\n  if (parentId) {\n    return [{ json: { isVerification: true, challenge: \"\" } }];\n  }\n\n  // Ignore if commenter is your own account\n  if (commenterId === MY_INSTAGRAM_ID) {\n    return [{ json: { isVerification: true, challenge: \"\" } }];\n  }\n\n  // Check if comment contains any trigger keyword\n  const matched = TRIGGER_KEYWORDS.some(k =>\n    commentText.toLowerCase().includes(k.toLowerCase())\n  );\n\n  if (matched) {\n    return [{\n      json: {\n        isVerification: false,\n        isComment: true,\n        commentId: commentId,\n        senderId: commenterId,\n        messageText: \"TRIAL\",\n        isNewConversation: false,\n        source: \"comment\"\n      }\n    }];\n  }\n\n  // Comment didn't match any keyword - ignore\n  return [{ json: { isVerification: true, challenge: \"\" } }];\n}\n\n// Handle regular DM event\nconst entry = input.body?.entry?.[0];\nconst messaging = entry?.messaging?.[0];\nconst senderId = messaging?.sender?.id;\nconst messageText = messaging?.message?.text;\nconst isEcho = messaging?.message?.is_echo;\n\n// Ignore echo messages\nif (isEcho === true) {\n  return [{ json: { isVerification: true, challenge: \"\" } }];\n}\n\n// Ignore if sender is your own account\nif (senderId === MY_INSTAGRAM_ID) {\n  return [{ json: { isVerification: true, challenge: \"\" } }];\n}\n\n// Ignore if no message text\nif (!messageText) {\n  return [{ json: { isVerification: true, challenge: \"\" } }];\n}\n\n// Ignore non-message events\nif (!messaging?.message) {\n  return [{ json: { isVerification: true, challenge: \"\" } }];\n}\n\nconst triggerKeyword = \"trial\";\nconst isNewConversation = messageText.toLowerCase().trim() === triggerKeyword;\n\nreturn [{\n  json: {\n    isVerification: false,\n    isComment: false,\n    senderId: senderId,\n    messageText: messageText,\n    isNewConversation: isNewConversation,\n    source: \"dm\"\n  }\n}];"
+      },
+      "id": "a599116b-f753-4c7c-8436-cfcd4405e3e0",
+      "name": "Code in JavaScript2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -384,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "verification-check",
+              "leftValue": "={{ $json.isVerification }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2da498ba-c183-4308-933b-51e0d7cf19de",
+      "name": "If2",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.challenge }}",
+        "options": {}
+      },
+      "id": "6dd9bf37-f3c9-4eb5-8ddd-845d6a92271d",
+      "name": "Respond to Webhook1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        32,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1X6e6RCWhKKSlvrKIPjJbjEHymx_QcFoMKr5U0TQeLFo",
+          "mode": "list",
+          "cachedResultName": "Memory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1X6e6RCWhKKSlvrKIPjJbjEHymx_QcFoMKr5U0TQeLFo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1X6e6RCWhKKSlvrKIPjJbjEHymx_QcFoMKr5U0TQeLFo/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "0de679ff-523e-4756-a45c-35adc920557c",
+      "name": "Get row(s) in sheet1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        224,
+        912
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Y7OrrAjzBLG0A366",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2346f128-7cab-4207-b0a9-e098f41b53a5",
+              "leftValue": "={{ $json.isComment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        64,
+        848
+      ],
+      "id": "bc204769-b1af-4640-8ece-e51729cb6599",
+      "name": "If3"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v21.0/{{ $json.commentId }}/replies",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n   \"message\": \"Hey! DM us the word TRIAL to book your FREE trial session 💪\",\n  \"access_token\": \"IGAAagPQLOZCxlBZAFlFOFk2ZAlptX19vYTRlUG9pdFIzRzZAEalJEY2h3QzRxRzZAsVXdKRGFQSFZA3M0xZAMHMwNDZAlMmpPeUpPUlk3aEtjdk81X3JZAUndYTVhDMnBPSGt5a0NwVVR6WUJzSzRQVldtMGh2NFRHUGhhMVJma0tZAeVNYbwZDZD\"\n}",
+        "options": {}
+      },
+      "id": "b63a3b38-6225-48cd-9cd2-587edce4340a",
+      "name": "Reply to Comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        256,
+        720
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Conversation State": {
+      "main": [
+        [
+          {
+            "node": "Decide Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Response": {
+      "main": [
+        [
+          {
+            "node": "Send Instagram Message",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Instagram Message": {
+      "main": [
+        [
+          {
+            "node": "Lead Captured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Conversation State": {
+      "main": [
+        [
+          {
+            "node": "Lead Captured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Captured?": {
+      "main": [
+        [
+          {
+            "node": "Save to Appointments",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Email Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Build Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If3": {
+      "main": [
+        [
+          {
+            "node": "Reply to Comment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "b46faf7b-19fc-49cb-8468-9d30007226c6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2ea47243590a88a6a8a6aef92da5894045cc68fdb4d9f5707a0c4d1a4c77c398"
+  },
+  "id": "xBssfAj_dRsTcYB4hO7lu",
+  "tags": []
+}
